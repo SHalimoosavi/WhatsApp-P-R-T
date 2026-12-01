@@ -7,12 +7,13 @@ class Config:
     """Configuration class for WhatsApp-P-R-T."""
 
     # Security
-    SECRET_KEY = os.environ.get("SECRET_KEY") or "change-this-to-a-proper-argon2id-generated-key"
+    SECRET_KEY = os.environ.get("SECRET_KEY")
 
     # Database
-    DATABASE_URL = (
-        os.environ.get("DATABASE_URL") or f"sqlite:///{os.path.join(basedir, 'instance', 'app.db')}"
+    SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL") or (
+        f"sqlite:///{os.path.join(basedir, 'instance', 'app.db')}"
     )
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # WhatsApp Cloud API
     WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
@@ -40,7 +41,7 @@ class Config:
     CONSENT_VERSION = "v1.0"
 
     # Debug
-    DEBUG = os.environ.get("FLASK_ENV") != "production"
+    DEBUG = os.environ.get("FLASK_DEBUG", "0") == "1"
 
     # Server
     HOST = "0.0.0.0"

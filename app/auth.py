@@ -2,7 +2,7 @@
 
 import uuid
 from flask import Blueprint, request, current_app, session
-from itsdangerous import URLSafeTimedSerializer
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from app import db
 from app.db import Tenant, Customer
 
@@ -68,14 +68,10 @@ def magic_link_verify():
     if not token:
         return {"error": "token required"}, 400
 
-    serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
+    serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="magic-link")
     try:
-        email = serializer.loads(
-            token,
-            serializer_key=current_app.config["SECRET_KEY"],
-            max_age=3600,  # 1 hour expiry
-        )
-    except Exception:
+        email = serializer.loads(token, max_age=3600)
+    except (SignatureExpired, BadSignature):
         return {"error": "invalid or expired token"}, 400
 
     # Find or create tenant by email

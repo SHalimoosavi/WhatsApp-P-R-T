@@ -3,7 +3,7 @@ Flask==3.0.3
 Flask-CORS==4.0.0
 
 # Database
-SQLAlchemy==2.0.30
+SQLAlchemy>=2.0.44,<2.1
 alembic==1.13.3
 
 # WhatsApp
@@ -39,3 +39,4 @@ gunicorn==21.2.0
 
 # Argon2id password hashing (if needed for future password auth)
 argon2-cffi==23.1.0
+Flask-SQLAlchemy==3.1.1

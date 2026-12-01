@@ -4,7 +4,7 @@ from abc import abstractmethod
 import logging
 from flask import Blueprint, request, current_app, session
 from app.db import Customer, Dues, MessageLog
-from app.config import Config
+from config import Config
 import uuid
 from datetime import datetime, date, timedelta
 

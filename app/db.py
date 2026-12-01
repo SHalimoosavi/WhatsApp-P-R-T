@@ -32,13 +32,13 @@ class Tenant(db.Model):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
-    customers = db.relationship("Customer", back_populates="tenant", cascade="all, delete-orphange")
-    dues = db.relationship("Dues", back_populates="tenant", cascade="all, delete-orphange")
+    customers = db.relationship("Customer", back_populates="tenant", cascade="all, delete-orphan")
+    dues = db.relationship("Dues", back_populates="tenant", cascade="all, delete-orphan")
     message_log = db.relationship(
-        "MessageLog", back_populates="tenant", cascade="all, delete-orphange"
+        "MessageLog", back_populates="tenant", cascade="all, delete-orphan"
     )
     consent_records = db.relationship(
-        "ConsentRecord", back_populates="tenant", cascade="all, delete-orphange"
+        "ConsentRecord", back_populates="tenant", cascade="all, delete-orphan"
     )
 
 
