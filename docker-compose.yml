@@ -1,0 +1,43 @@
+version: "3.8"
+
+services:
+  web:
+    build: .
+    command: >
+      sh -c "
+      until flask db upgrade; do
+        echo 'Waiting for database...'
+        sleep 2
+      done &&
+      gunicorn app:create_app --bind 0.0.0.0:5000 --workers 4 --worker-tmpfs
+      "
+    environment:
+      - DATABASE_URL=postgresql://wprt_user:wprt_pass@db:5432/wprt_db
+      - REDIS_URL=redis://redis:6379/0
+      - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID}
+      - SECRET_KEY=${SECRET_KEY}
+      - FLASK_ENV=production
+    ports:
+      - "5000:5000"
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=wprt_db
+      - POSTGRES_USER=wprt_user
+      - POSTGRES_PASS=${POSTGRES_PASS}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

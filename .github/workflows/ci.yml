@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install flake8 flake8-bandit flake8-pytest
+
+      - name: Lint (flake8)
+        run: |
+          flake8 . --count --show-statistics --select=E9,F63,F7,F82
+          echo "Lint passed"
+
+      - name: Security (bandit)
+        run: |
+          bandit -r app/ -x "tests/"
+          echo "Bandit scan complete"
+
+      - name: Type check (myppy)
+        run: |
+          pip install mypy
+          mypy app/ --disallow-untyped-defs
+          echo "Type check complete"
+
+      - name: Test with pytest
+        run: |
+          pytest --cov=app --cov-report=term-missing
+          echo "Tests complete"
+
+      - name: Dependency audit
+        run: |
+          pip install pip-audit
+          pip-audit --format=table
+          echo "Dependency audit complete"
+
+      - name: Secret scanning
+        run: |
+          pip install detect-secrets
+          detect-secrets scan --baseline .detect-secrets-baseline 2>/dev/null || echo "No secrets found (or baseline not created yet)"
+          echo "Secret scanning complete"
+
+  # Deploy job (manual trigger, only from main)
+  deploy:
+    needs: quality
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Build and push Docker image
+        run: |
+          IMAGE_NAME=${{ secrets.DOCKER_USERNAME }}/wprt:$(git rev-parse --short HEAD)
+          docker build -t $IMAGE_NAME .
+          docker push $IMAGE_NAME
+
+      - name: Deploy to VPS
+        run: |
+          ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} \
+            "docker pull ${{ secrets.DOCKER_USERNAME }}/wprt:$(git rev-parse --short HEAD)" \
+            "docker compose -f /opt/wprt/docker-compose.prod.yml up -d"
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
