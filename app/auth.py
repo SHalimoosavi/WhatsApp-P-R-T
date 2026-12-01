@@ -1,12 +1,48 @@
 """Authentication blueprint - email magic links."""
 
 import uuid
-from flask import Blueprint, request, current_app, session
+import time
+from flask import Blueprint, request, current_app, session, g
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from app import db
 from app.db import Tenant, Customer
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
+
+# Simple in-memory rate limiter per IP
+# Key: ip_address, Value: (count, window_start)
+_rate_limit_store = {}
+
+
+def _rate_limit_key():
+    """Get the rate limit key (IP address or identifier)."""
+    # Use remote address; fall back to a per-tenant key if behind proxy
+    return request.remote_addr or "unknown"
+
+
+def _check_rate_limit():
+    """Check if the request is within rate limits.
+
+    Returns True if allowed, False if rate limited.
+    Max 5 magic link requests per 15 minutes per IP.
+    """
+    now = time.time()
+    key = _rate_limit_key()
+
+    if key in _rate_limit_store:
+        count, window_start = _rate_limit_store[key]
+        # Reset window if 15 minutes have passed
+        if now - window_start > 900:  # 15 minutes in seconds
+            _rate_limit_store[key] = (1, now)
+            return True
+        # Increment count within window
+        if count >= 5:
+            return False  # Rate limit exceeded
+        _rate_limit_store[key] = (count + 1, window_start)
+        return True
+    else:
+        _rate_limit_store[key] = (1, now)
+        return True
 
 
 def send_magic_link_email(email: str, token: str, tenant_name: str):
@@ -29,6 +65,10 @@ def send_magic_link_email(email: str, token: str, tenant_name: str):
 @bp.post("/request-magic-link")
 def request_magic_link():
     """Send magic link to email."""
+    # Rate limit: 5 magic link requests per 15 minutes per IP
+    if not _check_rate_limit():
+        return {"error": "rate limit exceeded. Maximum 5 magic link requests per 15 minutes."}, 429
+
     data = request.get_json()
     if not data or "email" not in data:
         return {"error": "email required"}, 400
@@ -85,14 +125,14 @@ def magic_link_verify():
         db.session.add(tenant)
         db.session.commit()
 
-        # Create default admin customer
+        # Create default customer (no hardcoded "Admin" or fake phone)
         customer = Customer(
             id=str(uuid.uuid4()),
             tenant_id=tenant.id,
-            name="Admin",
-            phone="+919999999999",
+            name=email.lower(),
+            phone=None,
             email=email.lower(),
-            opted_in_for_whatsapp=True,
+            opted_in_for_whatsapp=False,
         )
         db.session.add(customer)
         db.session.commit()
@@ -103,13 +143,18 @@ def magic_link_verify():
             customer = Customer(
                 id=str(uuid.uuid4()),
                 tenant_id=tenant.id,
-                name="Admin",
-                phone="+919999999999",
+                name=email.lower(),
+                phone=None,
                 email=email.lower(),
-                opted_in_for_whatsapp=True,
+                opted_in_for_whatsapp=False,
             )
             db.session.add(customer)
             db.session.commit()
+        else:
+            # Ensure customer has email set
+            if not customer.email:
+                customer.email = email.lower()
+                db.session.commit()
 
     # Set session
     session["tenant_id"] = tenant.id

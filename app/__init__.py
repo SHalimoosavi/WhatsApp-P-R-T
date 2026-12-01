@@ -30,7 +30,8 @@ def create_app(config_class=Config):
     # Health check
     @app.get("/healthz")
     def health_check():
-        return {"status": "ok", "timestamp": "2026-12-01T00:00:00Z"}
+        from datetime import datetime, timezone
+        return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat() + "Z"}
 
     # Security headers
     @app.after_request
