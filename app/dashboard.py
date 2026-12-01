@@ -1,10 +1,9 @@
 """Dashboard blueprint - outstanding/recovered amounts."""
 
-from flask import Blueprint, request, jsonify, session
-from app import create_app, db
-from app.db import Tenant, Customer, Dues, MessageLog
+from flask import current_app
+from flask import Blueprint, session
+from app.db import Dues, MessageLog
 from datetime import date
-
 
 bp = Blueprint("dashboard", __name__, url_prefix="/dashboard")
 
@@ -58,9 +57,7 @@ def dashboard():
 
     # Message log summary
     total_messages = (
-        current_app.db.session.query(MessageLog)
-        .filter(MessageLog.tenant_id == tenant_id)
-        .count()
+        current_app.db.session.query(MessageLog).filter(MessageLog.tenant_id == tenant_id).count()
     )
     sent_messages = (
         current_app.db.session.query(MessageLog)

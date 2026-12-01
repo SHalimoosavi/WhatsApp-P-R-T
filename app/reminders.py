@@ -1,10 +1,9 @@
 """Reminders blueprint - scheduling and WhatsApp sending."""
 
-import json
+from abc import abstractmethod
 import logging
-from flask import Blueprint, request, jsonify, current_app, session
-from app import create_app, db
-from app.db import Tenant, Customer, Dues, MessageLog
+from flask import Blueprint, request, current_app, session
+from app.db import Customer, Dues, MessageLog
 from app.config import Config
 import uuid
 from datetime import datetime, date, timedelta
@@ -24,7 +23,6 @@ class WhatsAppProvider:
     @abstractmethod
     def send_message(to_phone: str, template: str, variables: dict) -> dict:
         """Send a WhatsApp message. Returns API response."""
-        pass
 
 
 class MockWhatsAppProvider(WhatsAppProvider):
@@ -42,9 +40,7 @@ class MockWhatsAppProvider(WhatsAppProvider):
         # Record in message log
         try:
             tenant_id = session.get("tenant_id")
-            customer = Customer.query.filter_by(
-                tenant_id=tenant_id
-            ).first()  # simplified
+            customer = Customer.query.filter_by(tenant_id=tenant_id).first()  # simplified
             if customer:
                 ml = MessageLog(
                     id=str(uuid.uuid4()),
@@ -90,7 +86,7 @@ class ProductionWhatsAppProvider(WhatsAppProvider):
             }, 500
 
         # Build the template body with variables
-        template_body = build_template(template, variables)
+        build_template(template, variables)
 
         # WhatsApp Cloud API endpoint
         url = f"https://graph.facebook.com/v20.0/{phone_number_id}/messages"
@@ -138,9 +134,7 @@ class ProductionWhatsAppProvider(WhatsAppProvider):
             # Record in message log
             try:
                 tenant_id = session.get("tenant_id")
-                customer = Customer.query.filter_by(
-                    tenant_id=tenant_id
-                ).first()
+                customer = Customer.query.filter_by(tenant_id=tenant_id).first()
                 if customer:
                     ml = MessageLog(
                         id=str(uuid.uuid4()),
@@ -148,9 +142,9 @@ class ProductionWhatsAppProvider(WhatsAppProvider):
                         customer_id=customer.id,
                         message_template=template,
                         variables_used=variables,
-                        whatsapp_message_id=response.json().get(
-                            "messages", [{}]
-                        )[0].get("id", f"sent-{uuid.uuid4()}"),
+                        whatsapp_message_id=response.json()
+                        .get("messages", [{}])[0]
+                        .get("id", f"sent-{uuid.uuid4()}"),
                         status="sent",
                         sent_at=datetime.utcnow(),
                     )
@@ -166,9 +160,7 @@ class ProductionWhatsAppProvider(WhatsAppProvider):
             # Record failed attempt
             try:
                 tenant_id = session.get("tenant_id")
-                customer = Customer.query.filter_by(
-                    tenant_id=tenant_id
-                ).first()
+                customer = Customer.query.filter_by(tenant_id=tenant_id).first()
                 if customer:
                     ml = MessageLog(
                         id=str(uuid.uuid4()),
@@ -204,23 +196,19 @@ def build_template(template_name: str, variables: dict) -> str:
     Uses a whitelist of allowed variables to prevent injection.
     """
     templates = {
-        "reminder_3d": "Hi {name}, this is a payment reminder for your outstanding balance. ₹{amount} is due on {due_date}. Pay now: {upi_link}\nReply STOP to opt-out.",
-        "reminder_due": "Hi {name}, payment of ₹{amount} was due on {due_date}. Please complete the payment at your earliest convenience. {upi_link}\nReply STOP to opt-out.",
-        "reminder_3d_overdue": "Hi {name}, your payment of ₹{amount} was due {due_date} and is now 3 days overdue. Please settle at: {upi_link}\nReply STOP to opt-out.",
-        "reminder_7d_overdue": "Hi {name}, your payment of ₹{amount} was due {due_date} and is now 7 days overdue. Immediate settlement required at: {upi_link}\nReply STOP to opt-out.",
-        "payment_confirmed": "Hi {name}, your payment of ₹{amount} has been received. Thank you! {upi_link}\nReply STOP to opt-out.",
+        "reminder_3d": "Hi {name}, this is a payment reminder for your outstanding balance. ₹{amount} is due on {due_date}. Pay now: {upi_link}\nReply STOP to opt-out.",  # noqa: E501
+        "reminder_due": "Hi {name}, payment of ₹{amount} was due on {due_date}. Please complete the payment at your earliest convenience. {upi_link}\nReply STOP to opt-out.",  # noqa: E501
+        "reminder_3d_overdue": "Hi {name}, your payment of ₹{amount} was due {due_date} and is now 3 days overdue. Please settle at: {upi_link}\nReply STOP to opt-out.",  # noqa: E501
+        "reminder_7d_overdue": "Hi {name}, your payment of ₹{amount} was due {due_date} and is now 7 days overdue. Immediate settlement required at: {upi_link}\nReply STOP to opt-out.",  # noqa: E501
+        "payment_confirmed": "Hi {name}, your payment of ₹{amount} has been received. Thank you! {upi_link}\nReply STOP to opt-out.",  # noqa: E501
     }
 
-    template_body = templates.get(
-        template_name, templates["reminder_3d"]
-    )
+    template_body = templates.get(template_name, templates["reminder_3d"])
 
     # Simple variable substitution with whitelist
     for var_name in Config.TEMPLATE_VARIABLES:
         if var_name in variables:
-            template_body = template_body.replace(
-                "{" + var_name + "}", str(variables[var_name])
-            )
+            template_body = template_body.replace("{" + var_name + "}", str(variables[var_name]))
         else:
             # Remove empty placeholders
             template_body = template_body.replace("{" + var_name + "}", "")
@@ -360,7 +348,7 @@ def send_to_client():
         return {"error": "not authenticated"}, 401
 
     data = request.get_json()
-    if not data or not "customer_id" in data or not "template" in data or not "variables" in data:
+    if not data or "customer_id" not in data or "template" not in data or "variables" not in data:
         return {"error": "customer_id, template, and variables required"}, 400
 
     customer_id = data["customer_id"]
@@ -368,9 +356,7 @@ def send_to_client():
     variables = data["variables"]
 
     # Verify customer belongs to tenant
-    customer = Customer.query.filter_by(
-        id=customer_id, tenant_id=tenant_id
-    ).first_or_404()
+    customer = Customer.query.filter_by(id=customer_id, tenant_id=tenant_id).first_or_404()
 
     # Skip if customer opted out
     if not customer.opted_in_for_whatsapp:

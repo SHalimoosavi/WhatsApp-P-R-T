@@ -1,13 +1,12 @@
 """Customers blueprint - CRUD and CSV import."""
 
+import uuid
 import csv
 import io
 import re
-from flask import Blueprint, request, jsonify, current_app, session, send_file
-from app import create_app, db
-from app.db import Tenant, Customer, Dues
-from werkzeug.exceptions import BadRequest
-
+from flask import Blueprint, request, current_app, session
+from app import db
+from app.db import Customer
 
 bp = Blueprint("customers", __name__, url_prefix="/customers")
 
@@ -56,7 +55,7 @@ def create_customer():
         return {"error": "not authenticated"}, 401
 
     data = request.get_json()
-    if not data or not "name" in data or not "phone" in data:
+    if not data or "name" not in data or "phone" not in data:
         return {"error": "name and phone required"}, 400
 
     name = data["name"].strip()
@@ -67,9 +66,7 @@ def create_customer():
         return {"error": "phone must be in format +91XXXXXXXXXX"}, 400
 
     # Check for duplicate phone within tenant
-    existing = Customer.query.filter_by(
-        tenant_id=tenant_id, phone=phone
-    ).first()
+    existing = Customer.query.filter_by(tenant_id=tenant_id, phone=phone).first()
     if existing:
         return {"error": "customer with this phone already exists"}, 409
 
@@ -100,9 +97,7 @@ def get_customer(customer_id):
     if not tenant_id:
         return {"error": "not authenticated"}, 401
 
-    customer = Customer.query.filter_by(
-        id=customer_id, tenant_id=tenant_id
-    ).first_or_404()
+    customer = Customer.query.filter_by(id=customer_id, tenant_id=tenant_id).first_or_404()
 
     return {
         "id": str(customer.id),
@@ -120,9 +115,7 @@ def update_customer(customer_id):
     if not tenant_id:
         return {"error": "not authenticated"}, 401
 
-    customer = Customer.query.filter_by(
-        id=customer_id, tenant_id=tenant_id
-    ).first_or_404()
+    customer = Customer.query.filter_by(id=customer_id, tenant_id=tenant_id).first_or_404()
 
     data = request.get_json()
     if not data:
@@ -232,16 +225,12 @@ def import_csv():
             if len(cleaned) == 10:
                 phone = f"+91{cleaned}"
             else:
-                errors.append(
-                    f"Row {row_num}: invalid phone format '{phone}'"
-                )
+                errors.append(f"Row {row_num}: invalid phone format '{phone}'")
                 error_count += 1
                 continue
 
         # Check for duplicate phone within tenant
-        existing = Customer.query.filter_by(
-            tenant_id=tenant_id, phone=phone
-        ).first()
+        existing = Customer.query.filter_by(tenant_id=tenant_id, phone=phone).first()
         if existing:
             errors.append(f"Row {row_num}: duplicate phone {phone}")
             error_count += 1
@@ -279,9 +268,7 @@ def mark_opt_in(customer_id):
     if not tenant_id:
         return {"error": "not authenticated"}, 401
 
-    customer = Customer.query.filter_by(
-        id=customer_id, tenant_id=tenant_id
-    ).first_or_404()
+    customer = Customer.query.filter_by(id=customer_id, tenant_id=tenant_id).first_or_404()
 
     customer.opted_in_for_whatsapp = not customer.opted_in_for_whatsapp
     db.session.commit()
@@ -299,9 +286,7 @@ def opt_out(customer_id):
     if not tenant_id:
         return {"error": "not authenticated"}, 401
 
-    customer = Customer.query.filter_by(
-        id=customer_id, tenant_id=tenant_id
-    ).first_or_404()
+    customer = Customer.query.filter_by(id=customer_id, tenant_id=tenant_id).first_or_404()
 
     customer.opted_in_for_whatsapp = False
     # Also create/updated consent record to show revoked

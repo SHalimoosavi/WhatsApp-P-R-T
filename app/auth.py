@@ -1,13 +1,10 @@
 """Authentication blueprint - email magic links."""
 
-import base64
-import itsdangerous
-from flask import Blueprint, request, jsonify, current_app, session, url_for, redirect
+import uuid
+from flask import Blueprint, request, current_app, session
 from itsdangerous import URLSafeTimedSerializer
-from app import create_app, db
+from app import db
 from app.db import Tenant, Customer
-import sendgrid  # optional, for email sending
-
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -17,11 +14,9 @@ def send_magic_link_email(email: str, token: str, tenant_name: str):
     # In production, use SendGrid, Mailgun, or similar
     # For now, just log and note that email would be sent
     import logging
+
     logger = logging.getLogger(__name__)
-    logger.info(
-        f"MAGIC LINK for {email} tenant={tenant_name} "
-        f"token={token[:20]}..."
-    )
+    logger.info(f"MAGIC LINK for {email} tenant={tenant_name} " f"token={token[:20]}...")
     # TODO: Integrate with actual email service
     # email_sendgrid.send(
     #     to=email,
@@ -53,18 +48,17 @@ def request_magic_link():
         db.session.commit()
 
     # Create signed token
-    serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
-    token = serializer.dumps(email, serializer_key=current_app.config["SECRET_KEY"])
+    serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="magic-link")
+    token = serializer.dumps(email)
 
     # Send email (stubbed)
     # send_magic_link_email(email, token, tenant_name)
 
     # Return token reference (client completes verification via GET)
-    return {
-        "message": "magic link sent",
-        "tenant_id": tenant.id,
-        "expires_in_minutes": 60,
-    }, 200
+    response = {"message": "If the email is valid, a login link has been sent."}
+    if current_app.debug:  # dev only, never in production
+        response["dev_token"] = token
+    return response, 200
 
 
 @bp.get("/magic-link-verify")
@@ -108,9 +102,7 @@ def magic_link_verify():
         db.session.commit()
     else:
         # Get or create the associated customer
-        customer = Customer.query.filter_by(
-            tenant_id=tenant.id, email=email.lower()
-        ).first()
+        customer = Customer.query.filter_by(tenant_id=tenant.id, email=email.lower()).first()
         if not customer:
             customer = Customer(
                 id=str(uuid.uuid4()),
@@ -148,15 +140,23 @@ def me():
 
     return {
         "authenticated": True,
-        "tenant": {
-            "id": tenant.id,
-            "name": tenant.name,
-            "owner_email": tenant.owner_email,
-        } if tenant else None,
-        "customer": {
-            "id": customer.id,
-            "name": customer.name,
-            "phone": customer.phone,
-            "opted_in_for_whatsapp": customer.opted_in_for_whatsapp,
-        } if customer else None,
+        "tenant": (
+            {
+                "id": tenant.id,
+                "name": tenant.name,
+                "owner_email": tenant.owner_email,
+            }
+            if tenant
+            else None
+        ),
+        "customer": (
+            {
+                "id": customer.id,
+                "name": customer.name,
+                "phone": customer.phone,
+                "opted_in_for_whatsapp": customer.opted_in_for_whatsapp,
+            }
+            if customer
+            else None
+        ),
     }, 200

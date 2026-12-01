@@ -1,10 +1,10 @@
 """Dues blueprint - CRUD and mark-as-paid."""
 
-from flask import Blueprint, request, jsonify, current_app, session
-from app import create_app, db
-from app.db import Tenant, Customer, Dues, MessageLog
+from datetime import datetime
+from flask import Blueprint, request, session
+from app import db
+from app.db import Customer, Dues
 import uuid
-
 
 bp = Blueprint("dues", __name__, url_prefix="/dues")
 
@@ -24,9 +24,8 @@ def list_dues():
         query = query.filter_by(status="pending")
     elif status_filter == "overdue":
         from datetime import date
-        query = query.filter(
-            Dues.status == "pending", Dues.due_date < date.today()
-        )
+
+        query = query.filter(Dues.status == "pending", Dues.due_date < date.today())
 
     dues_list = query.order_by(Dues.due_date.asc()).all()
 
@@ -58,7 +57,7 @@ def create_due():
         return {"error": "not authenticated"}, 401
 
     data = request.get_json()
-    if not data or not "customer_id" in data or not "amount" in data or not "due_date" in data:
+    if not data or "customer_id" not in data or "amount" not in data or "due_date" not in data:
         return {"error": "customer_id, amount, and due_date required"}, 400
 
     customer_id = data["customer_id"]
@@ -66,12 +65,11 @@ def create_due():
     due_date = data["due_date"]
 
     # Verify customer belongs to tenant
-    customer = Customer.query.filter_by(
-        id=customer_id, tenant_id=tenant_id
-    ).first_or_404()
+    customer = Customer.query.filter_by(id=customer_id, tenant_id=tenant_id).first_or_404()
 
     # Parse due_date
     from datetime import datetime, date
+
     if isinstance(due_date, str):
         parsed_date = datetime.strptime(due_date, "%Y-%m-%d").date()
     elif isinstance(due_date, date):
@@ -157,6 +155,7 @@ def generate_upi_link(amount: float, business_name: str) -> str:
     upi_id = "biz.example@upi"
 
     import urllib.parse
+
     upi_params = {
         "pa": upi_id,
         "pn": business_name,

@@ -1,4 +1,5 @@
 import os
+
 basedir = os.path.abspath(os.path.dirname(__file__))
 
 
@@ -9,9 +10,9 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY") or "change-this-to-a-proper-argon2id-generated-key"
 
     # Database
-    DATABASE_URL = os.environ.get(
-        "DATABASE_URL"
-    ) or f"sqlite:///{os.path.join(basedir, 'instance', 'app.db')}"
+    DATABASE_URL = (
+        os.environ.get("DATABASE_URL") or f"sqlite:///{os.path.join(basedir, 'instance', 'app.db')}"
+    )
 
     # WhatsApp Cloud API
     WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
